@@ -1,0 +1,23 @@
+<?php
+require_once dirname(__DIR__) . '/includes/functions.php';
+$u=require_login();
+if($_SERVER['REQUEST_METHOD']!=='POST') json_response(['success'=>false,'message'=>'Method not allowed.'],405);
+verify_csrf();
+if($u['role']!=='advocate') json_response(['success'=>false,'message'=>'Advocate access required.'],403);
+$caseId=(int)($_POST['case_id']??0);
+$s=db()->prepare('SELECT id FROM cases WHERE id=? AND advocate_id=?'); $s->execute([$caseId,$u['id']]);
+if(!$s->fetch()) json_response(['success'=>false,'message'=>'Case not found.'],404);
+if(empty($_FILES['document']) || $_FILES['document']['error']!==UPLOAD_ERR_OK) json_response(['success'=>false,'message'=>'Choose a valid file.'],422);
+$f=$_FILES['document'];
+if($f['size']>MAX_UPLOAD_BYTES) json_response(['success'=>false,'message'=>'Maximum file size is 5 MB.'],422);
+$mime=(new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);
+$allowed=['application/pdf','image/jpeg','image/png'];
+if(!in_array($mime,$allowed,true)) json_response(['success'=>false,'message'=>'Only PDF, JPG and PNG files are allowed.'],422);
+if(!is_dir(UPLOAD_DIR)) mkdir(UPLOAD_DIR,0750,true);
+$stored=bin2hex(random_bytes(16));
+$ext=['application/pdf'=>'pdf','image/jpeg'=>'jpg','image/png'=>'png'][$mime];
+if(!move_uploaded_file($f['tmp_name'],UPLOAD_DIR.$stored.'.'.$ext)) json_response(['success'=>false,'message'=>'Upload failed.'],500);
+$s=db()->prepare('INSERT INTO documents(case_id,uploaded_by,original_name,stored_name,mime_type,file_size) VALUES(?,?,?,?,?,?)');
+$s->execute([$caseId,$u['id'],basename($f['name']),$stored.'.'.$ext,$mime,$f['size']]);
+log_action((int)$u['id'],'document_uploaded','case '.$caseId);
+json_response(['success'=>true,'message'=>'Document uploaded securely.']);

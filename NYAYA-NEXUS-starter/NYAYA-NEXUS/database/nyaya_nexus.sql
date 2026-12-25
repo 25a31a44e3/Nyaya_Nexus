@@ -1,0 +1,62 @@
+CREATE DATABASE IF NOT EXISTS nyaya_nexus CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE nyaya_nexus;
+
+CREATE TABLE users (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  full_name VARCHAR(120) NOT NULL,
+  email VARCHAR(190) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  role ENUM('advocate','admin') NOT NULL,
+  bar_registration_no VARCHAR(80) NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE cases (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  advocate_id BIGINT UNSIGNED NOT NULL,
+  case_number VARCHAR(80) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  court_name VARCHAR(180) NOT NULL,
+  case_type VARCHAR(100) NOT NULL,
+  status ENUM('Pending','In Progress','Disposed') NOT NULL DEFAULT 'Pending',
+  filing_date DATE NULL,
+  next_hearing DATE NULL,
+  description TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_cases_advocate FOREIGN KEY (advocate_id) REFERENCES users(id),
+  INDEX idx_case_status(status),
+  INDEX idx_case_hearing(next_hearing)
+);
+
+CREATE TABLE hearings (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  case_id BIGINT UNSIGNED NOT NULL,
+  hearing_date DATE NOT NULL,
+  purpose VARCHAR(200) NOT NULL,
+  notes TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_hearings_case FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE
+);
+
+CREATE TABLE documents (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  case_id BIGINT UNSIGNED NOT NULL,
+  uploaded_by BIGINT UNSIGNED NOT NULL,
+  original_name VARCHAR(255) NOT NULL,
+  stored_name VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(100) NOT NULL,
+  file_size BIGINT UNSIGNED NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_documents_case FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE,
+  CONSTRAINT fk_documents_user FOREIGN KEY (uploaded_by) REFERENCES users(id)
+);
+
+CREATE TABLE audit_logs (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT UNSIGNED NULL,
+  action VARCHAR(120) NOT NULL,
+  details TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_audit_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+);

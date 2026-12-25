@@ -1,0 +1,17 @@
+let allCases=[];
+async function loadAdvocate(){
+const [dash,caseData,hearingData]=await Promise.all([apiGet('dashboard.php'),apiGet('cases.php'),apiGet('hearings.php')]);
+document.getElementById('totalCases').textContent=dash.stats.total;document.getElementById('pendingCases').textContent=dash.stats.pending;document.getElementById('progressCases').textContent=dash.stats.in_progress;document.getElementById('disposedCases').textContent=dash.stats.disposed;
+allCases=caseData.cases;renderCases();renderHearings(hearingData.hearings);const sel=document.getElementById('documentCase');sel.innerHTML=allCases.map(c=>`<option value="${c.id}">${esc(c.case_number)} — ${esc(c.title)}</option>`).join('');
+}
+function renderCases(){const q=(document.getElementById('caseSearch').value||'').toLowerCase(),f=document.getElementById('statusFilter').value;const rows=allCases.filter(c=>(!f||c.status===f)&&[c.case_number,c.title,c.court_name].some(v=>String(v).toLowerCase().includes(q)));document.getElementById('caseRows').innerHTML=rows.length?rows.map(c=>`<tr><td>${esc(c.case_number)}</td><td>${esc(c.title)}</td><td>${esc(c.court_name)}</td><td>${statusPill(c.status)}</td><td>${moneyDate(c.next_hearing)}</td><td><button class="text-btn" data-edit="${c.id}">Edit</button> <button class="text-btn danger" data-delete="${c.id}">Delete</button></td></tr>`).join(''):'<tr><td colspan="6">No matching cases.</td></tr>';}
+function renderHearings(items){document.getElementById('hearingList').innerHTML=items.length?items.map(h=>`<div class="hearing-item"><div class="date-box">${moneyDate(h.hearing_date)}</div><div><strong>${esc(h.case_number)} · ${esc(h.title)}</strong><p>${esc(h.purpose)}</p></div></div>`).join(''):'No upcoming hearings scheduled.';}
+document.addEventListener('DOMContentLoaded',()=>{
+loadAdvocate().catch(e=>alert(e.message));
+document.getElementById('showCaseForm').onclick=()=>{document.getElementById('caseForm').classList.remove('hidden');};
+document.getElementById('cancelCase').onclick=()=>{document.getElementById('caseForm').reset();document.getElementById('caseForm').classList.add('hidden');};
+document.getElementById('caseSearch').oninput=renderCases;document.getElementById('statusFilter').onchange=renderCases;
+document.getElementById('caseForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,d=Object.fromEntries(new FormData(f));const id=d.id;d.action=id?'update':'create';try{await apiPost('cases.php',d);f.reset();f.classList.add('hidden');await loadAdvocate();}catch(err){document.getElementById('caseMessage').textContent=err.message;}};
+document.getElementById('caseRows').onclick=async e=>{const del=e.target.dataset.delete,edit=e.target.dataset.edit;if(del&&confirm('Delete this case and its linked hearings/documents?')){try{await apiPost('cases.php',{action:'delete',id:Number(del)});await loadAdvocate();}catch(err){alert(err.message);}}if(edit){const c=allCases.find(x=>x.id==edit),f=document.getElementById('caseForm');for(const [k,v] of Object.entries(c))if(f.elements[k])f.elements[k].value=v??'';f.classList.remove('hidden');}};
+document.getElementById('documentForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,fd=new FormData(f);try{const r=await fetch(`${API}/documents.php`,{method:'POST',headers:{'X-CSRF-Token':csrfToken},body:fd});const d=await r.json();if(!r.ok)throw new Error(d.message);document.getElementById('documentMessage').textContent=d.message;f.reset();}catch(err){document.getElementById('documentMessage').textContent=err.message;}};
+});
